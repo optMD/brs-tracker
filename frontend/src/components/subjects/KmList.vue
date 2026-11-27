@@ -1,0 +1,69 @@
+<script setup lang="ts">
+import { CircleCheck, CircleX, Circle, Flag, GripVertical, CalendarRange, Plus } from 'lucide-vue-next'
+import { ref } from 'vue'
+import { fmtRange, fmtShort } from '@/lib/dates'
+import type { Km } from '@/types'
+
+defineProps<{ kms: Km[] }>()
+const emit = defineEmits<{ open: [id: number]; add: []; reorder: [ids: number[]] }>()
+const list = ref<HTMLElement | null>(null)
+
+// перетаскивание за ручку: строка едет за пальцем, порядок считается при отпускании
+function drag(e: PointerEvent, id: number) {
+  const grip = e.currentTarget as HTMLElement
+  const row = grip.closest<HTMLElement>('.km')!
+  const rows = [...list.value!.querySelectorAll<HTMLElement>('.km')]
+  const y0 = e.clientY
+  grip.setPointerCapture(e.pointerId)
+  row.classList.add('moving')
+  const move = (ev: PointerEvent) => { row.style.transform = `translateY(${ev.clientY - y0}px)` }
+  const up = () => {
+    grip.removeEventListener('pointermove', move)
+    grip.removeEventListener('pointerup', up)
+    grip.removeEventListener('pointercancel', up)
+    const mid = (r: HTMLElement) => r.getBoundingClientRect().top + r.offsetHeight / 2
+    const cy = mid(row)
+    const others = rows.filter((r) => r !== row)
+    const ids = others.map((r) => Number(r.dataset.id))
+    ids.splice(others.filter((r) => mid(r) < cy).length, 0, id)
+    row.classList.remove('moving')
+    row.style.transform = ''
+    emit('reorder', ids)
+  }
+  grip.addEventListener('pointermove', move)
+  grip.addEventListener('pointerup', up)
+  grip.addEventListener('pointercancel', up)
+}
+</script>
+
+<template>
+  <div ref="list" class="card">
+    <div v-for="k in kms" :key="k.id" class="km row tap" :data-id="k.id" @click="emit('open', k.id)">
+      <span class="grip nodrag" @pointerdown.prevent="drag($event, k.id)" @click.stop><GripVertical :size="18" /></span>
+      <CircleCheck v-if="k.status === 'done'" :size="20" class="ok" />
+      <CircleX v-else-if="k.status === 'missed'" :size="20" class="bad" />
+      <Circle v-else :size="20" class="muted" />
+      <div class="txt">
+        <span class="lb">{{ k.title }}</span>
+        <div class="chips">
+          <span v-if="k.window_start || k.window_end" class="chip"><CalendarRange :size="12" />{{ fmtRange(k.window_start, k.window_end) }}</span>
+          <span v-if="k.deadline" class="chip warn"><Flag :size="12" />{{ fmtShort(k.deadline) }}</span>
+          <span v-if="!k.counts" class="chip">вне допуска</span>
+        </div>
+      </div>
+      <div class="pts">
+        <b :class="{ bad: k.got !== null && k.got < k.min_points }">{{ k.got ?? '–' }}/{{ k.max_points }}</b>
+        <small>мин. {{ k.min_points }}</small>
+      </div>
+    </div>
+    <button class="row tap add" @click="emit('add')"><Plus :size="18" /> Добавить КМ</button>
+  </div>
+</template>
+
+<style scoped>
+.grip { touch-action: none; color: var(--muted); padding: .4rem .1rem; cursor: grab; display: grid; }
+.km.moving { background: var(--surface-3); box-shadow: 0 6px 18px #000a; z-index: 2; }
+.chips { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+.pts { text-align: right; } .pts b { display: block; }
+.add { width: 100%; justify-content: center; color: var(--primary); font-weight: 600; }
+</style>

@@ -1,0 +1,146 @@
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from .prep import guess
+
+Kind = Literal["ЭКЗ", "ЗД", "ЗАЧ"]
+Goal = Literal["z", "3", "4", "5", "45"]
+Status = Literal["open", "done", "missed"]
+Prep = Literal["auto", "normal", "big", "class"]
+LocalDateTime = Field(None, pattern=r"^\d{4}-\d\d-\d\dT\d\d:\d\d$")
+
+
+class ORM(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Credentials(BaseModel):
+    login: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=4, max_length=128)
+    code: str = ""
+
+
+class UserOut(BaseModel):
+    login: str
+    admin: bool = False
+    seen_version: str = ""
+
+
+class PasswordIn(BaseModel):
+    old: str = Field(max_length=128)
+    new: str = Field(min_length=4, max_length=128)
+
+
+class SeenIn(BaseModel):
+    version: str = Field(max_length=16)
+
+
+class AdminUser(BaseModel):
+    id: int
+    login: str
+
+
+class SubjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    kind: Kind = "ЭКЗ"
+    goal: Goal = "4"
+    att: float = 20
+    ach: float = 0
+    exam: float | None = None
+    exam_bonus: float = 0
+
+
+class SubjectOut(SubjectIn, ORM):
+    id: int
+
+
+class KmIn(BaseModel):
+    subject_id: int
+    title: str = Field(min_length=1, max_length=200)
+    max_points: float = 0
+    min_points: float = 0
+    got: float | None = None
+    window_start: date | None = None
+    window_end: date | None = None
+    deadline: date | None = None
+    status: Status = "open"
+    counts: bool = True
+    pos: int = 0
+    prep: Prep = "auto"
+    lead: int | None = Field(None, ge=1, le=60)
+
+
+class KmOut(KmIn, ORM):
+    id: int
+
+    @computed_field
+    @property
+    def prep_eff(self) -> Literal["normal", "big", "class"]:
+        """Что получится после автоопределения."""
+        return guess(self.prep, self.title, self.max_points)
+
+
+class TaskIn(BaseModel):
+    subject_id: int | None = None
+    km_id: int | None = None
+    title: str = Field(min_length=1, max_length=300)
+    start: date | None = None
+    deadline: date | None = None
+    done: bool = False
+    star: bool = False
+    note: str = ""
+    prep: Prep = "auto"
+    lead: int | None = Field(None, ge=1, le=60)
+    remind_at: str | None = LocalDateTime
+
+
+class TaskOut(TaskIn, ORM):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+    @computed_field
+    @property
+    def prep_eff(self) -> Literal["normal", "big", "class"]:
+        return guess(self.prep, self.title, None)
+
+
+class OrderIn(BaseModel):
+    ids: list[int]
+
+
+class DataOut(BaseModel):
+    subjects: list[SubjectOut]
+    kms: list[KmOut]
+    tasks: list[TaskOut]
+
+
+class PrefsIn(BaseModel):
+    enabled: bool = False
+    digest_time: str = Field("09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    tz: str = Field("UTC", max_length=64)
+    weekends: bool = True
+    skip_secured: bool = True
+    big_lead: int = Field(5, ge=2, le=30)
+    evening: bool = True
+    evening_time: str = Field("20:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class PrefsOut(PrefsIn):
+    devices: int = 0
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
+
+
+class EndpointIn(BaseModel):
+    endpoint: str = Field(max_length=1000)

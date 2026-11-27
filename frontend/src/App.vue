@@ -1,0 +1,65 @@
+<script setup lang="ts">
+import { CalendarRange, LayoutGrid, ListChecks } from 'lucide-vue-next'
+import { onMounted } from 'vue'
+import { setApiHandlers } from '@/api'
+import PasswordSheet from '@/components/PasswordSheet.vue'
+import UsersSheet from '@/components/UsersSheet.vue'
+import WhatsNewSheet from '@/components/WhatsNewSheet.vue'
+import { LATEST } from '@/changelog'
+import EventsSettings from '@/components/events/EventsSettings.vue'
+import NotifySheet from '@/components/NotifySheet.vue'
+import SettingsSheet from '@/components/SettingsSheet.vue'
+import KmForm from '@/components/subjects/KmForm.vue'
+import SubjectForm from '@/components/subjects/SubjectForm.vue'
+import SubjectSheet from '@/components/subjects/SubjectSheet.vue'
+import TaskForm from '@/components/tasks/TaskForm.vue'
+import PickerSheet from '@/components/ui/PickerSheet.vue'
+import { useAuth } from '@/stores/auth'
+import { useData } from '@/stores/data'
+import { useUi, type SheetName, type Tab } from '@/stores/ui'
+import AuthView from '@/views/AuthView.vue'
+import EventsView from '@/views/EventsView.vue'
+import SubjectsView from '@/views/SubjectsView.vue'
+import TasksView from '@/views/TasksView.vue'
+
+const auth = useAuth()
+const data = useData()
+const ui = useUi()
+
+const sheets: Record<SheetName, any> = {
+  subject: SubjectSheet, subjectForm: SubjectForm, kmForm: KmForm, taskForm: TaskForm,
+  picker: PickerSheet, settings: SettingsSheet, eventsSettings: EventsSettings, notify: NotifySheet,
+  whatsNew: WhatsNewSheet, password: PasswordSheet, users: UsersSheet,
+}
+const tabs: { id: Tab; label: string; icon: any }[] = [
+  { id: 'subjects', label: 'Дисциплины', icon: LayoutGrid },
+  { id: 'tasks', label: 'Задания', icon: ListChecks },
+  { id: 'events', label: 'События', icon: CalendarRange },
+]
+
+setApiHandlers(() => { auth.user = null }, (m) => ui.toast(m))
+onMounted(async () => {
+  await auth.check()
+  if (auth.user) {
+    await data.load().catch(() => {})
+    if (auth.user.seen_version !== LATEST) ui.open('whatsNew') // один раз после обновления
+  }
+})
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') ui.close() })
+</script>
+
+<template>
+  <template v-if="auth.checked">
+    <AuthView v-if="!auth.user" />
+    <template v-else>
+      <SubjectsView v-if="ui.tab === 'subjects'" />
+      <TasksView v-else-if="ui.tab === 'tasks'" />
+      <EventsView v-else />
+      <nav class="nav">
+        <button v-for="t in tabs" :key="t.id" :class="{ on: ui.tab === t.id }" @click="ui.tab = t.id"><component :is="t.icon" :size="22" />{{ t.label }}</button>
+      </nav>
+      <component :is="sheets[s.name]" v-for="s in ui.stack" :key="s.id" v-bind="s.props" />
+    </template>
+  </template>
+  <div v-if="ui.toastMsg" class="toast">{{ ui.toastMsg }}</div>
+</template>

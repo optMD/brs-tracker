@@ -1,0 +1,116 @@
+from datetime import date, datetime
+
+from sqlalchemy import ForeignKey, String, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+CASCADE = {"ondelete": "CASCADE"}
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    login: Mapped[str] = mapped_column(String(64), unique=True)
+    salt: Mapped[str] = mapped_column(String(32))
+    pw_hash: Mapped[str] = mapped_column(String(256))
+    seen_version: Mapped[str] = mapped_column(String(16), default="", server_default="")  # последняя просмотренная версия «Что нового»
+
+
+class AuthSession(Base):
+    __tablename__ = "sessions"
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Subject(Base):
+    __tablename__ = "subjects"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(3), default="ЭКЗ")  # ЭКЗ, ЗД, ЗАЧ
+    goal: Mapped[str] = mapped_column(String(2), default="4")  # z, 3, 4, 5, 45
+    att: Mapped[float] = mapped_column(default=20)  # баллы за посещение
+    ach: Mapped[float] = mapped_column(default=0)  # достижения
+    exam: Mapped[float | None] = mapped_column(default=None)  # семестровый контроль
+    exam_bonus: Mapped[float] = mapped_column(default=0)  # дополнительно
+
+
+class Km(Base):
+    """Контрольное мероприятие."""
+    __tablename__ = "kms"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE), index=True)
+    subject_id: Mapped[int] = mapped_column(ForeignKey("subjects.id", **CASCADE), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    max_points: Mapped[float] = mapped_column(default=0)
+    min_points: Mapped[float] = mapped_column(default=0)  # проходной балл
+    got: Mapped[float | None] = mapped_column(default=None)
+    window_start: Mapped[date | None] = mapped_column(default=None)  # срок сдачи от
+    window_end: Mapped[date | None] = mapped_column(default=None)  # срок сдачи до
+    deadline: Mapped[date | None] = mapped_column(default=None)  # когда я хочу сдать
+    status: Mapped[str] = mapped_column(String(8), default="open")  # open, done, missed
+    counts: Mapped[bool] = mapped_column(default=True)  # учитывать в допуске 75%
+    pos: Mapped[int] = mapped_column(default=0)
+    prep: Mapped[str] = mapped_column(String(8), default="auto", server_default="normal")  # auto, normal, big, class
+    lead: Mapped[int | None] = mapped_column(default=None)  # для big: за сколько дней начать
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE), index=True)
+    subject_id: Mapped[int | None] = mapped_column(ForeignKey("subjects.id", **CASCADE), default=None)
+    km_id: Mapped[int | None] = mapped_column(ForeignKey("kms.id", ondelete="SET NULL"), default=None)
+    title: Mapped[str] = mapped_column(String(300))
+    start: Mapped[date | None] = mapped_column(default=None)
+    deadline: Mapped[date | None] = mapped_column(default=None)
+    done: Mapped[bool] = mapped_column(default=False)
+    star: Mapped[bool] = mapped_column(default=False)
+    note: Mapped[str] = mapped_column(default="")
+    prep: Mapped[str] = mapped_column(String(8), default="auto", server_default="normal")  # auto, normal, big, class
+    lead: Mapped[int | None] = mapped_column(default=None)
+    remind_at: Mapped[str | None] = mapped_column(String(16), default=None)  # местное время YYYY-MM-DDTHH:MM
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class PushSub(Base):
+    """Устройство, на которое можно слать push."""
+    __tablename__ = "push_subs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class NotifPrefs(Base):
+    __tablename__ = "notif_prefs"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(default=False)
+    digest_time: Mapped[str] = mapped_column(String(5), default="09:00")  # когда присылать сводку
+    tz: Mapped[str] = mapped_column(String(64), default="UTC")
+    weekends: Mapped[bool] = mapped_column(default=True)  # слать ли сводку в выходные
+    skip_secured: Mapped[bool] = mapped_column(default=True)  # молчать про дисциплины с обеспеченной целью
+    big_lead: Mapped[int] = mapped_column(default=5)  # за сколько дней начинать большие работы
+    evening: Mapped[bool] = mapped_column(default=True, server_default="1")  # вечернее напоминание о завтрашнем
+    evening_time: Mapped[str] = mapped_column(String(5), default="20:00", server_default="20:00")
+
+
+class NotifLog(Base):
+    """Что уже отправлено, чтобы не слать дважды."""
+    __tablename__ = "notif_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", **CASCADE), index=True)
+    key: Mapped[str] = mapped_column(String(100))
+    sent_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Secret(Base):
+    """Служебные значения, например ключи VAPID."""
+    __tablename__ = "secrets"
+    key: Mapped[str] = mapped_column(String(50), primary_key=True)
+    value: Mapped[str] = mapped_column(String(2000))
