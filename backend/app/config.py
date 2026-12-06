@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     vapid_subject: str = "mailto:admin@example.com"  # твоя почта, нужна службам push (для iPhone лучше настоящая)
     admin_login: str = "admin"  # этот логин видит список пользователей и может выдать временный пароль
     scheduler: bool = True  # фоновая отправка уведомлений
+    debug_token: str = "diag-brs-2f7Kq9Xm4Vp8Zs3Tn6Yw"  # токен для /api/diag, пусто — выключить
 
 
 settings = Settings()
