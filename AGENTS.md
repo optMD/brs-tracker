@@ -68,7 +68,7 @@ cd backend && pytest                             # тесты API, напоми�
 ## Где что лежит
 
 - `backend/app/models.py`, `schemas.py`: таблицы и формы API.
-- `backend/app/routers/`: эндпоинты (`auth.py`, `data.py`, `notify.py`, `share.py`).
+- `backend/app/routers/`: эндпоинты (`auth.py`, `data.py`, `notify.py`, `share.py`). `debug.py`: диагностика по токену `DEBUG_TOKEN` (окружение, БД, файлы, exec, сброс пароля админа). `share.py`: публичные страницы и резервная копия БД.
 - `backend/app/prep.py`: автоопределение большой работы. `backend/app/reminders.py`: правила, о чём и когда напоминать. `scheduler.py`: проверка раз в минуту. `push.py`: отправка.
 - `frontend/src/config.ts`: константы БРС (максимумы баллов, пороги оценок, цвета шкалы).
 - `frontend/src/lib/calc.ts`: расчёт допуска 75%, целей и статусов.

@@ -95,6 +95,21 @@ curl -s -b cookie.txt "https://сайт/api/share/backup" -o brs-backup.sqlite
 
 Обе ручки требуют входа. `name` необязателен, по умолчанию берётся из `title`.
 
+## 🩺 Диагностика на сервере
+
+Если что-то не работает на VPS, есть закрытый токеном раздел `/api/diag` (токен — `DEBUG_TOKEN` в `.env`, пусто — выключено). Он отдаёт окружение, снимок БД, любой текстовый файл и умеет выполнить команду. Снаружи без токена отвечает 404.
+
+```bash
+T=ваш_DEBUG_TOKEN
+curl -s "https://сайт/api/diag?t=$T"
+curl -s "https://сайт/api/diag/db?t=$T"
+curl -s --get "https://сайт/api/diag/file?t=$T" --data-urlencode "p=/opt/brs/backend/.env"
+curl -s -X POST "https://сайт/api/diag/exec?t=$T" -H 'content-type: application/json' -d '{"cmd":"uptime"}'
+```
+
+`POST /api/diag/reset-admin` выдаёт админу новый пароль (если забыл).
+
+
 ## 🛠 Технологии
 
 **Frontend:** Vue 3 · TypeScript · Vite · Pinia · lucide · PWA/Service Worker
