@@ -79,6 +79,22 @@ npm run dev
 
 </details>
 
+## 🔗 Публикация и резервные копии
+
+Расписание можно сохранить отдельной страницей (для отправки группе или печати), а базу — скачать копией.
+
+```bash
+# публикация страницы, нужен вход
+curl -s -b cookie.txt -X POST "https://сайт/api/share" \
+  -H 'content-type: application/json' \
+  -d '{"title":"расписание 101","html":"<h1>…</h1>","name":"group-101"}'
+
+# резервная копия БД
+curl -s -b cookie.txt "https://сайт/api/share/backup" -o brs-backup.sqlite
+```
+
+Обе ручки требуют входа. `name` необязателен, по умолчанию берётся из `title`.
+
 ## 🛠 Технологии
 
 **Frontend:** Vue 3 · TypeScript · Vite · Pinia · lucide · PWA/Service Worker
